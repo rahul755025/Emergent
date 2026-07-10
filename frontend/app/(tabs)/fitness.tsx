@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Pedometer } from "expo-sensors";
 import { useFocusEffect } from "expo-router";
-import { theme } from "@/src/theme";
+import { theme, FITNESS_THEME } from "@/src/theme";
 import { api } from "@/src/api/client";
 import { ProgressRing } from "@/src/components/ProgressRing";
 import { BarChart } from "@/src/components/BarChart";
@@ -93,21 +93,22 @@ export default function Fitness() {
   const stepsShown = Math.max(today.steps || 0, livePedoSteps || 0);
   const stepsPct = stepsShown / STEPS_GOAL;
   const calPct = (today.calories || 0) / CAL_GOAL;
+  const EM = FITNESS_THEME;
 
   return (
-    <SafeAreaView style={styles.root} edges={["top"]} testID="fitness-screen">
+    <SafeAreaView style={[styles.root, { backgroundColor: EM.surface }]} edges={["top"]} testID="fitness-screen">
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.color.brand} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={EM.brand} />}
       >
         <Text style={styles.title}>FITNESS</Text>
 
-        <View style={styles.hero}>
+        <View style={[styles.hero, { backgroundColor: EM.surfaceSecondary, borderColor: EM.border }]}>
           <View style={{ alignItems: "center" }}>
             <ProgressRing
               size={200} stroke={18}
               progress={stepsPct}
-              color={theme.color.brand}
+              color={EM.brand}
               value={String(stepsShown)}
               label="STEPS TODAY"
               sublabel={`Goal ${STEPS_GOAL.toLocaleString()}`}

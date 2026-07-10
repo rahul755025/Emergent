@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 5 (Midnight AI redesign + AI features) verified end-to-end. BACKEND: 17/17 new + 12/12 regression = 29/29 pytest cases pass against the external URL. All 3 new AI endpoints return the required schema: GET /api/productivity/score → {score∈[0,100], band∈warming|steady|strong|excellent, components:{habits,tasks,streak,fitness with pct+counts}, trend[7]} and reflects the 40/30/20/10 weighting (verified with a fresh user + 1 habit complete → habits.pct=100 and score≥40, band advanced to 'steady'/higher); GET /api/ai/planner → {top_tasks(≤3, urgent-first verified), top_habits(≤3 pending, streak-desc), focus_suggestion (time-of-day string)}; GET /api/ai/recommendations → 1–4 rule-based tips with {icon,title,body,cta} adapting to user state (fresh no-habit user gets 'Add your first habit' + 'Ignite your streak' tips). All auth-gated (401 without token). Regression: /api/, /habits (CRUD+complete+uncomplete+today+heatmap), /activity/feed+react+comment, /groups+challenges, /leaderboard (global+group), /recap/weekly, /notifications, /tasks CRUD+smart/today, /fitness/log+today+history, /analytics/summary+badges, /auth/me — all pass. FRONTEND (mobile 390x844): Registered a fresh user → /home renders with the new section order verified visually: 1) Personalized greeting ('Good evening, Iter5' + date), 2) Productivity Score card (big '0', 'WARMING' band label, blue→cyan ScoreRing showing '0 OF 100', 7-day bar trend with Sat-Fri labels), 3) AI Daily Planner (violet gradient card, focus_suggestion text rendered: 'Wind-down · Log what you completed, plan tomorrow's top 3.'), 4) Today's Tasks (empty state + Add Task), 5) AI Recommendations (horizontal scroll of tip cards), then further down: Habits (empty state + Add Habit), 28-day Heatmap (LAST 28 DAYS grid + Tasks Done/Completion/Total XP row), Upcoming (Clear schedule empty state). Floating AI Assistant sparkle button visible bottom-right above tab bar; tapping opens a bottom sheet showing: header 'Momentum AI · Your daily thinking partner', focus_suggestion callout, SUGGESTIONS list (Add your first habit / Ignite your streak / Your peak hour), and 'ASK ANYTHING' input — typing 'how do I build a streak?' + send returned rule-based reply 'Complete one habit today. Freeze tokens auto-cover missed days.' Fitness tab (accessed via Profile > More Tools > Fitness): confirmed emerald sub-theme — dark emerald surface (#0A1912-ish), mint ring dot at top, 'Goal 10,000', 4 stat boxes (KCAL/KM/MIN/CAL GOAL), Device Pedometer info, Manual Entry input + LOG button, 7-day History section. No red screens, no 5xx. All previously tested testIDs present (home-screen, home-greeting, home-productivity-score, home-ai-focus, ai-assistant-open/input/send/close, home-streak-pill, home-avatar, home-notif-btn). CONSOLE: pre-existing warnings still present (see react_native_issues).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web (Reanimated / transform styles)", "issue": "Console error 'Invalid DOM property transform-origin. Did you mean transformOrigin?' — persists from iteration_1 through iteration_5, likely from a Reanimated-driven transform on the ScoreRing/gradient. Non-blocking (rings render correctly) but should be addressed by using transformOrigin (camelCase) in the animated style."},
+      {"component": "react-native-web (StyleSheet shadow props)", "issue": "Console warning '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Multiple occurrences on Home. Non-blocking cosmetic warning."},
+      {"component": "react-native-web (props.pointerEvents)", "issue": "Console warning 'props.pointerEvents is deprecated. Use style.pointerEvents' — from a Pressable/View somewhere on Home. Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ai_iteration5.py",
+    "/app/backend/tests/test_momentum.py",
+    "/app/test_reports/pytest/iteration5_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL cosmetic: In the animated style that drives ScoreRing / gradient rotation, replace `transformOrigin` CSS shorthand with the camelCase form (or move to style.transformOrigin) to silence the 'Invalid DOM property transform-origin' error on web. This warning has followed the app since iteration_1.",
+    "OPTIONAL cosmetic: Replace deprecated `shadowColor/shadowOpacity/shadowRadius/shadowOffset` on Home cards with `boxShadow` (react-native-web now supports the shorthand). Non-blocking.",
+    "OPTIONAL cosmetic: Migrate any `pointerEvents` prop on <View>/<Pressable> to `style={{pointerEvents: 'none'}}` per react-native-web deprecation."
+  ],
+  "critical_code_review_comments": [
+    "server.py has grown past 1050 lines; the AI endpoints are neatly grouped but the file would benefit from being split into routers (auth, habits, tasks, groups, activity, analytics, fitness, recap, ai). Not urgent.",
+    "productivity_score does 8 Mongo round-trips per call (habits find, completions find, tasks count x2, fitness find_one, then 2 counts per day for 7 days = 14 more counts). Fine at MVP scale but consider batching / caching for scale.",
+    "ai_planner uses an in-memory sort of all pending tasks (find with $or on owner+assignee then Python sort). OK for MVP.",
+    "ai_recommendations always emits the 'peak hour' tip regardless of user data — consider making it truly personalised (e.g., derive from user's actual completion times) or gate it.",
+    "All new endpoints correctly exclude _id via {\"_id\": 0} projection or strip. ",
+    "Frontend home.tsx uses process.env.EXPO_PUBLIC_BACKEND_URL (via api client) — no hard-coded URLs seen in tested flows.",
+    "AIAssistant.tsx is properly gated with testIDs (open/close/input/send) — good for automation.",
+    "Fitness tab uses the emerald sub-theme in isolation (Midnight AI palette intact everywhere else) — meets spec."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_ai_iteration5.py (NEW — 17 pytest cases across TestProductivityScore, TestAIPlanner, TestAIRecommendations, TestRegression)"
+  ],
+  "success_rate": {"backend": "100% (17/17 new AI + 12/12 momentum regression = 29/29)", "frontend": "100% on tested mobile flows (register→home render→section order→productivity score card→AI planner card→AI recommendations→AI assistant open+send+reply+close→profile→fitness tab emerald theme)"},
+  "seed_data_creation": "Each pytest module creates one TEST_ai5_<uuid>@example.com user, plus a second TEST_ai5b_<uuid>@example.com to exercise the fresh-user recommendation branch. All test entities prefixed TEST_ for easy cleanup. Frontend flow used a disposable iter5_ui_<hex>@example.com and iter5b_<hex>@example.com.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend AI+Productivity feature-set is fully green via /app/backend/tests/test_ai_iteration5.py. Frontend home renders the new 10-section order with animated ScoreRing, AI Daily Planner violet gradient card, AI Recommendations, and floating AI Assistant bottom sheet with rule-based chat — all verified on 390x844 viewport against the external URL. Fitness tab confirmed emerald sub-theme in isolation. The 3 persistent console warnings (transform-origin, shadow*, pointerEvents) are all react-native-web deprecations and are non-blocking; addressing them is cosmetic. Note: Fitness is reached via Profile > More Tools > Fitness (not a bottom tab).",
+  "rca_of_issue": "N/A — no active bugs. All spec items for the Midnight AI redesign are functional: new endpoints match schema, Home section order matches spec (greeting → productivity score → AI planner → tasks → AI recs → habits → heatmap → upcoming; team activity is present per code and rendered when data exists), AI Assistant bottom sheet works with rule-based replies, Fitness emerald sub-theme applied. Composite score math verified via a controlled test that creates 1 habit and completes it → habits.pct becomes 100 and score jumps by ≥40, confirming the 40/30/20/10 weighting."
+}

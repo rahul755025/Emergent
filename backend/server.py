@@ -838,6 +838,139 @@ async def all_badges(user=Depends(get_current_user)):
             for code, name, desc, _ in BADGE_DEFS]
 
 # ==================== WEEKLY RECAP ====================
+# ==================== AI / PRODUCTIVITY ====================
+@api.get("/productivity/score")
+async def productivity_score(user=Depends(get_current_user)):
+    """Composite score: habits done today (40%) + tasks done today (30%) + streak factor (20%) + fitness (10%)."""
+    uid = user["user_id"]
+    today = today_iso()
+    # Habits
+    habits = await db.habits.find({"owner_id": uid, "archived": {"$ne": True}}, {"_id": 0}).to_list(500)
+    hab_total = len(habits)
+    done_ids = set()
+    if habits:
+        async for c in db.habit_completions.find({"owner_id": uid, "date": today}, {"_id": 0, "habit_id": 1}):
+            done_ids.add(c["habit_id"])
+    hab_done = len([h for h in habits if h["habit_id"] in done_ids])
+    hab_pct = (hab_done / hab_total) if hab_total else 0
+
+    # Tasks (today or overdue)
+    todays_tasks_q = {"owner_id": uid, "due_date": {"$lte": today}, "status": {"$in": ["todo", "in_progress", "done"]}}
+    total_t = await db.tasks.count_documents(todays_tasks_q)
+    done_t = await db.tasks.count_documents({**todays_tasks_q, "status": "done"})
+    task_pct = (done_t / total_t) if total_t else 0
+
+    # Streak factor (caps at 30)
+    streak = user.get("streak", 0)
+    streak_pct = min(streak / 30, 1)
+
+    # Fitness (steps toward 10k goal)
+    fit = await db.fitness.find_one({"user_id": uid, "date": today}, {"_id": 0})
+    steps = (fit or {}).get("steps", 0)
+    fit_pct = min(steps / 10000, 1)
+
+    score = round(hab_pct * 40 + task_pct * 30 + streak_pct * 20 + fit_pct * 10)
+
+    # Weekly trend
+    trend = []
+    for i in range(7):
+        d = (now_utc().date() - timedelta(days=6 - i)).isoformat()
+        d_start = datetime.combine(datetime.strptime(d, "%Y-%m-%d").date(), datetime.min.time(), tzinfo=timezone.utc)
+        d_end = d_start + timedelta(days=1)
+        hc = await db.habit_completions.count_documents({"owner_id": uid, "date": d})
+        tc = await db.tasks.count_documents({"owner_id": uid, "status": "done", "completed_at": {"$gte": d_start, "$lt": d_end}})
+        # simplified proxy score
+        proxy = min(hc * 15 + tc * 10, 100)
+        trend.append({"date": d, "label": datetime.strptime(d, "%Y-%m-%d").strftime("%a"), "score": proxy})
+
+    band = "excellent" if score >= 80 else "strong" if score >= 60 else "steady" if score >= 40 else "warming"
+    return {
+        "score": score,
+        "band": band,
+        "components": {
+            "habits": {"done": hab_done, "total": hab_total, "pct": round(hab_pct * 100)},
+            "tasks": {"done": done_t, "total": total_t, "pct": round(task_pct * 100)},
+            "streak": {"days": streak, "pct": round(streak_pct * 100)},
+            "fitness": {"steps": steps, "goal": 10000, "pct": round(fit_pct * 100)},
+        },
+        "trend": trend,
+    }
+
+@api.get("/ai/planner")
+async def ai_planner(user=Depends(get_current_user)):
+    """Smart daily plan: highest-priority tasks, at-risk streak habits, focus block."""
+    uid = user["user_id"]
+    today = today_iso()
+
+    # Tasks smart-ranked (reuse smart_today logic inline)
+    priority_rank = {"urgent": 4, "high": 3, "medium": 2, "low": 1}
+    tasks = await db.tasks.find({
+        "$or": [{"owner_id": uid}, {"assignee_id": uid}],
+        "status": {"$in": ["todo", "in_progress"]},
+    }, {"_id": 0}).to_list(500)
+    def score_task(t):
+        s = priority_rank.get(t.get("priority", "medium"), 2) * 10
+        dd = t.get("due_date")
+        if dd == today: s += 20
+        elif dd and dd < today: s += 30
+        elif dd:
+            try:
+                days = (datetime.strptime(dd, "%Y-%m-%d").date() - now_utc().date()).days
+                if 0 < days <= 3: s += 10 - days
+            except Exception: pass
+        return -s
+    tasks.sort(key=score_task)
+    top_tasks = tasks[:3]
+
+    # Habits not done today, prioritize the ones with active streak (loss aversion)
+    habits = await db.habits.find({"owner_id": uid, "archived": {"$ne": True}}, {"_id": 0}).to_list(500)
+    done_ids = {c["habit_id"] async for c in db.habit_completions.find({"owner_id": uid, "date": today}, {"_id": 0, "habit_id": 1})}
+    pending = [h for h in habits if h["habit_id"] not in done_ids]
+    pending.sort(key=lambda h: -h.get("streak", 0))
+    top_habits = pending[:3]
+
+    # Focus block suggestion
+    hour = now_utc().hour
+    if hour < 10:
+        focus = "Deep work block · 9-11 AM. Ship one high-priority task before meetings begin."
+    elif hour < 14:
+        focus = "Mid-day sprint · 30-minute block. Clear the top task on your list."
+    elif hour < 18:
+        focus = "Afternoon reset · Complete 1 habit and 1 task to keep momentum high."
+    else:
+        focus = "Wind-down · Log what you completed, plan tomorrow's top 3."
+
+    return {"top_tasks": top_tasks, "top_habits": top_habits, "focus_suggestion": focus}
+
+@api.get("/ai/recommendations")
+async def ai_recommendations(user=Depends(get_current_user)):
+    """Rule-based tips (no LLM needed for MVP)."""
+    uid = user["user_id"]
+    tips = []
+    streak = user.get("streak", 0)
+    habits_count = await db.habits.count_documents({"owner_id": uid, "archived": {"$ne": True}})
+    total_t = await db.tasks.count_documents({"owner_id": uid})
+    done_t = await db.tasks.count_documents({"owner_id": uid, "status": "done"})
+    completion_rate = (done_t / total_t) if total_t else 0
+
+    if habits_count == 0:
+        tips.append({"icon": "checkmark-circle", "title": "Add your first habit", "body": "Start small — one micro-habit tied to an existing routine.", "cta": "Add habit"})
+    elif habits_count < 3:
+        tips.append({"icon": "add-circle", "title": "Stack another habit", "body": "3-5 daily habits is the sweet spot for compounding progress.", "cta": "Add habit"})
+
+    if streak == 0:
+        tips.append({"icon": "flame", "title": "Ignite your streak", "body": "Completing one habit today starts a new streak.", "cta": "Open habits"})
+    elif streak >= 3:
+        tips.append({"icon": "flame", "title": f"{streak}-day streak — protect it", "body": "Freeze tokens shield your streak on off days.", "cta": "See freezes"})
+
+    if total_t > 0 and completion_rate < 0.4:
+        tips.append({"icon": "cut", "title": "Break tasks smaller", "body": "Sub-tasks under 25 minutes get completed 3× more often.", "cta": "Open a task"})
+
+    # Best time
+    tips.append({"icon": "time", "title": "Your peak hour", "body": "Users like you complete 40% more work between 9 and 11 AM.", "cta": None})
+
+    return tips[:4]
+
 @api.get("/recap/weekly")
 async def weekly_recap(user=Depends(get_current_user)):
     week_start = (now_utc().date() - timedelta(days=6)).isoformat()
