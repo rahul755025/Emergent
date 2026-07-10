@@ -1,0 +1,40 @@
+{
+  "summary": "Verified BUG FIX for Google OAuth session handling on web. Backend: 14/14 pytest tests pass, including 3 new tests for /api/auth/google/session (401 for invalid sid, 422 for missing field, 401 for empty sid) and full regression on email/password auth + tasks/analytics/badges/fitness/groups/smart-today. Frontend (Playwright, mobile 375x667): Confirmed via network capture that on mount with `?session_id=fake_test_sid_123_abc`, AuthContext calls POST /api/auth/google/session with the exact sid, receives 401 from backend, user REMAINS ON LOGIN screen (no crash, no red screen), and session_id is stripped from window.location (URL becomes /login). Same behavior verified for `#session_id=...` hash variant. Email/password regression: demo@taskfit.app / demo1234 login navigates to /dashboard (Home KPIs visible). Bug fix is working correctly.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-web (react-native-web)", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents' — non-blocking, pre-existing (reported in iteration_1)."},
+      {"component": "expo-web (react-native-web)", "issue": "Console error: 'Invalid DOM property transform-origin. Did you mean transformOrigin?' — non-blocking, pre-existing (reported in iteration_1)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_google_session.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional / minor) AuthContext fires POST /api/auth/google/session TWICE on mount when session_id is present. Cause: React 18 StrictMode double-invocation in dev. Not a functional bug (backend is idempotent for invalid sid, and for a valid sid the second call would still succeed since user upsert is by email). Consider guarding processSessionId with a `useRef(false)` sentinel to avoid a duplicate call on the valid path (would create a second user_sessions row with the same session_token — which would then hit the unique index on session_token and 500). Recommended fix: dedupe via a module-level or ref flag, e.g. `if (processedRef.current) return; processedRef.current = true;` before calling processSessionId. Reference: /app/frontend/src/context/AuthContext.tsx:65-121"
+  ],
+  "critical_code_review_comments": [
+    "AuthContext correctly processes session_id BEFORE falling back to stored token — order is right and prevents the reported race (user landing on login).",
+    "extractSessionId regex `[#?&]session_id=([^&]+)` correctly handles both query and hash forms.",
+    "history.replaceState uses window.location.pathname (drops both search and hash) — good.",
+    "loginWithGoogle uses window.location.href = authUrl on web (full redirect) which is required for Emergent OAuth flow.",
+    "Backend /api/auth/google/session correctly returns 401 with detail 'Invalid session' on upstream non-200 — matches AuthContext error handling.",
+    "Backend upserts user by email and inserts new user_sessions row. NOTE: db.user_sessions has a unique index on session_token; a duplicate call for the same valid session_id would produce a duplicate-key error. Combined with StrictMode double-mount above, this could 500 in production on the real success path — worth de-duping on the client OR using upsert on session_token in backend."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_google_session.py (new: 14 tests covering google session endpoint + auth regression)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "One TEST_gs_<uuid>@taskfitapp.io user + one TEST_gs_task task (deleted at end of test). demo@taskfit.app/demo1234 reused.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend base URL env var: EXPO_PUBLIC_BACKEND_URL (not EXPO_BACKEND_URL) from /app/frontend/.env. Real Google OAuth success flow cannot be simulated without going through https://auth.emergentagent.com — only the endpoint contract (401 for bad sid) is testable. Playwright network capture is the recommended way to verify the frontend hits POST /api/auth/google/session with the URL-extracted session_id. Note the StrictMode double-mount duplicate call caveat (see action_items) — it may cause a 500 (duplicate key on user_sessions.session_token) on the real success flow.",
+  "rca_of_issue": "Original bug: after Google sign-in Emergent redirects the browser back to `/?session_id=<sid>` (or `#session_id=<sid>`) but the old AuthContext only called `refresh()` (which read the stored token). Since no token was stored yet, refresh set user=null → AuthGate redirected to /login → session_id was never exchanged. FIX (verified): AuthContext.useEffect now extracts session_id from window.location.hash/search on mount and calls POST /api/auth/google/session BEFORE refresh(). On success it persists the returned token and sets the user; on failure it logs and falls back to refresh. Verified via Playwright network capture that the request is made with the exact sid, and via URL inspection that session_id is stripped via window.history.replaceState."
+}

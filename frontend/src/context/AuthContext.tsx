@@ -49,12 +49,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Try to pick a session_id from a redirect URL (works for both `#session_id=...` and `?session_id=...`)
+  const extractSessionId = (url: string | null | undefined): string | null => {
+    if (!url) return null;
+    const m = url.match(/[#?&]session_id=([^&]+)/);
+    return m && m[1] ? decodeURIComponent(m[1]) : null;
+  };
+
+  const processSessionId = useCallback(async (session_id: string) => {
+    const res = await api.post("/auth/google/session", { session_id });
+    await persistToken(res.token);
+    setUser(res.user);
+  }, []);
+
   useEffect(() => {
+    let mounted = true;
+    let sub: any;
+
     (async () => {
-      await refresh();
-      setLoading(false);
+      try {
+        // 1) On WEB: after Google redirects back, session_id lives in URL hash/query.
+        //    Process it BEFORE checking stored tokens to avoid a race that punts back to login.
+        if (Platform.OS === "web" && typeof window !== "undefined") {
+          const fromUrl = extractSessionId(window.location.hash) || extractSessionId(window.location.search);
+          if (fromUrl) {
+            try {
+              await processSessionId(fromUrl);
+              // Strip session_id from the URL so a refresh doesn't reprocess it.
+              window.history.replaceState(null, "", window.location.pathname);
+              if (mounted) setLoading(false);
+              return;
+            } catch (e) {
+              console.log("web google session_id process failed", e);
+            }
+          }
+        }
+
+        // 2) On NATIVE: cold-start via a deep link (app was killed & reopened by OAuth redirect).
+        if (Platform.OS !== "web") {
+          const initial = await Linking.getInitialURL();
+          const fromInitial = extractSessionId(initial);
+          if (fromInitial) {
+            try {
+              await processSessionId(fromInitial);
+              if (mounted) setLoading(false);
+              return;
+            } catch (e) {
+              console.log("native cold-start session_id process failed", e);
+            }
+          }
+          // Hot deep link listener (fallback when app is already open).
+          sub = Linking.addEventListener("url", async ({ url }) => {
+            const sid = extractSessionId(url);
+            if (sid) {
+              try { await processSessionId(sid); } catch (e) { console.log("hot url sid err", e); }
+            }
+          });
+        }
+
+        // 3) Fall back to any stored token.
+        await refresh();
+      } finally {
+        if (mounted) setLoading(false);
+      }
     })();
-  }, [refresh]);
+
+    return () => {
+      mounted = false;
+      if (sub && sub.remove) sub.remove();
+    };
+  }, [refresh, processSessionId]);
 
   const loginWithEmail = async (email: string, password: string) => {
     const res = await api.post("/auth/login", { email, password });
@@ -64,12 +128,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerWithEmail = async (name: string, email: string, password: string) => {
     const res = await api.post("/auth/register", { name, email, password });
-    await persistToken(res.token);
-    setUser(res.user);
-  };
-
-  const processSessionId = async (session_id: string) => {
-    const res = await api.post("/auth/google/session", { session_id });
     await persistToken(res.token);
     setUser(res.user);
   };
@@ -90,11 +148,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
     if (result.type !== "success" || !result.url) return;
-    const url = result.url;
-    // support both #session_id= and ?session_id=
-    const m = url.match(/[#?&]session_id=([^&]+)/);
-    if (m && m[1]) {
-      await processSessionId(decodeURIComponent(m[1]));
+    const sid = extractSessionId(result.url);
+    if (sid) {
+      await processSessionId(sid);
     }
   };
 
