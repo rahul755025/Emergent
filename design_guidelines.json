@@ -1,0 +1,157 @@
+{
+  "app_name": "TaskFit Productivity & Fitness",
+  "personality": "7 Dark-First Utility DARK",
+  "personality_one_liner": "A high-performance command center combining task tracking and fitness data with sharp contrast and operational clarity.",
+  "color": {
+    "surface": "#121212",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#1E1E1E",
+    "onSurfaceSecondary": "#E0E0E0",
+    "surfaceTertiary": "#2C2C2C",
+    "onSurfaceTertiary": "#BDBDBD",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#121212",
+    "brand": "#FF6B00",
+    "brandPrimary": "#FF6B00",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#FF8A33",
+    "onBrandSecondary": "#121212",
+    "brandTertiary": "#4A2400",
+    "onBrandTertiary": "#FFD3B3",
+    "success": "#00E676",
+    "onSuccess": "#003318",
+    "warning": "#FFC107",
+    "onWarning": "#4D3900",
+    "error": "#FF3D00",
+    "onError": "#4D1200",
+    "info": "#00B0FF",
+    "onInfo": "#00334D",
+    "border": "#2C2C2C",
+    "borderStrong": "#424242",
+    "divider": "#2C2C2C"
+  },
+  "typography": {
+    "displayFontFamily": "Barlow Condensed",
+    "textFontFamily": "Satoshi",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Handle spacing correctly dont have extra spaces where its not required, handle padding and margin corectly and subtle for buttons and components",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": false,
+    "do's": [
+      "Use solid surfaceSecondary and surfaceTertiary for elevation instead of glass, per Dark-First Utility guidelines."
+    ],
+    "dont's": [
+      "Do not use blur or glassmorphism. It reduces glanceability on dense data screens."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Dashboard",
+      "purpose": "Command center displaying today's tasks alongside fitness rings and gamification streaks.",
+      "states": {
+        "loading": "Centered spinner with a subtle brand tint.",
+        "empty": "Should not be entirely empty; show zero-state metrics and a prompt to add a task.",
+        "error": "Readable error message with a prominent retry button."
+      },
+      "layout": "Top section: High-contrast fitness rings (Steps, Calories) and streak badges. Middle section: 'Today's Focus' list showing top 3 prioritized tasks. Bottom section: Weekly productivity chart (bar chart) with sharp data visualization."
+    },
+    {
+      "name": "Tasks (Kanban/List/Timeline)",
+      "purpose": "A flexible view for task management, subtasks, checklists, and team assignment.",
+      "states": {
+        "loading": "Skeleton rows reflecting the Kanban or List structure.",
+        "empty": "Illustration of an empty folder with 'No tasks assigned' and a primary 'Create Task' CTA.",
+        "error": "Data sync error message with retry."
+      },
+      "layout": "Segmented control at the top to switch between Kanban, List, and Calendar. Kanban uses side-scrolling vertical columns. Tasks display assigned member avatars and checklist progress bars natively."
+    },
+    {
+      "name": "Analytics & Gamification",
+      "purpose": "Detailed productivity insights, task completion graphs, and unlocked rewards.",
+      "states": {
+        "loading": "Chart skeletons.",
+        "empty": "Prompt indicating that data will populate after 1 week of usage.",
+        "error": "Failed to load analytics data, tap to retry."
+      },
+      "layout": "Prominent data charts at the top (monthly/weekly). Scroll down for the Trophy room/Badges grid. Use high-contrast numeric typography for levels and XP."
+    },
+    {
+      "name": "Groups & Collaboration",
+      "purpose": "Manage personal/public groups, share files, and view team activity.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "Illustration of a disconnected team, 'Create your first group'.",
+        "error": "Connection error."
+      },
+      "layout": "List of active groups. Tapping a group opens a unified feed of shared files, task comments, and member activity."
+    }
+  ],
+  "images": {
+    "gamification_badge": {
+      "url": "https://images.pexels.com/photos/28494632/pexels-photo-28494632.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Neon 3D glowing badge for achievements"
+    },
+    "gamification_trophy": {
+      "url": "https://images.pexels.com/photos/6532380/pexels-photo-6532380.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Silver trophies for gamification rewards"
+    },
+    "google_logo": {
+      "url": "https://images.unsplash.com/photo-1662947190722-5d272f82a526?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwxfHxHb29nbGUlMjBsb2dvJTIwdHJhbnNwYXJlbnQlMjBwbmd8ZW58MHx8fHwxNzgzNjAyNzM2fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Google logo for Auth screen"
+    },
+    "user_avatar_1": {
+      "url": "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBidXNpbmVzcyUyMHdvbWFuJTIwaGVhZHNob3QlMjBpc29sYXRlZHxlbnwwfHx8fDE3ODMwODg5MTF8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Professional business woman avatar for team member"
+    },
+    "empty_state_folder": {
+      "url": "https://images.unsplash.com/photo-1699275303913-7ef75b618dd6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxkYXJrJTIwZW1wdHklMjBzdGF0ZSUyMGlsbHVzdHJhdGlvbiUyMGZvbGRlciUyMG5vJTIwZmlsZXN8ZW58MHx8fHwxNzgzNzA4NzI5fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Dark empty state illustration of a folder"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Follow the 'Dark-First Utility DARK' personality. Do NOT use any blue, indigo, or purple. Stick to the monochromatic slate/charcoal base with the '#FF6B00' Ember accent.",
+    "Data readability is the top priority. Use 'Barlow Condensed' for numbers, metrics, charts, and large headers. Use 'Satoshi' for list items, body text, and comments.",
+    "Fitness rings should be custom-built using SVGs or lightweight arc progress bars; do not rely on heavy unstyled third-party libraries.",
+    "Implement 'surfaceSecondary' for cards and 'surfaceTertiary' for nested elements like chips and subtasks. Do not use shadows; rely on color contrast and 1pt borders ('borderStrong') for separation.",
+    "For the Kanban and Timeline views, ensure touch targets are at least 44x44pt and horizontal scrolling is smooth using Reanimated/Gesture Handler.",
+    "Gamification screen should feel energetic. Use the fetched neon badge images and overlay them on 'surfaceSecondary' cards.",
+    "Ensure the Google Auth button on the login screen uses the provided transparent Google logo PNG."
+  ]
+}
