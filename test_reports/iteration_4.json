@@ -1,0 +1,44 @@
+{
+  "summary": "Momentum rebrand + habit-tracking + collaboration features verified end-to-end. BACKEND (12/12 momentum-specific tests + 49/53 across full suite pass; the 4 failures are STALE test expectations from iteration_1/2 that hard-code old badge count (8) and old analytics 'suggestion' key — server.py now has 9 badges (added streak_100) and removed suggestion, both intentional per spec). New endpoints all green: GET /api/ returns {app:'Momentum'}; POST/GET/PUT/DELETE /api/habits; POST /api/habits/{id}/complete idempotent per-day (+10 XP, updates streak/best_streak/total_completions/last_completed_date, posts activity); uncomplete decrements; GET /api/habits/heatmap returns 30-day grid; GET /api/habits/today returns {habits,total,done,pct}; GET /api/activity/feed self+friends; POST react increments reactions[emoji]; POST comment appends; POST /api/groups/{id}/challenges + POST /api/challenges/{id}/contribute; GET /api/leaderboard global (top50, rank+is_me) and group (weekly_completions); GET /api/notifications; GET /api/recap/weekly with all required keys + highlights. FRONTEND E2E (mobile 390x844): Momentum login screen loads, register flow works (redirects to /home). All 5 bottom tabs (Home, Habits, Groups, Ranks, Profile) render without crash. Home has sticky nav (logo+bell+streak pill+avatar), gradient hero, greeting, progress ring, 3 stat pills (XP/Level/Freezes), empty states for habits + activity, 28-day heatmap, top-3 podium leaderboard preview. Habits tab: 9 category chips, FAB (+), empty state, new-habit modal with category/icon(20+)/color(10) grids + name input + CREATE HABIT button — modal opens & inputs work. Groups tab: My Groups/Discover toggle, FAB, empty state. Ranks tab: Global/My Groups scope toggle, gorgeous podium (top-3 with medal/rank badges), row list with rank+avatar+level+streak+XP. Profile: full hero (gradient avatar, name, email, LEVEL 1 with progress bar), 4 stats (Streak, XP, Freezes, Badges), MORE TOOLS section (Weekly Recap, Tasks, Analytics, Fitness). /recap direct route renders WEEKLY RECAP with gradient share card (habit_wins big number, Streak/Tasks/Steps/Active stat boxes, highlights list, YOUR NUMBERS with Total XP/Calories/Level). /notifications renders bell + 'All caught up' empty state with back nav. testIDs present across 15 screens (111 total). CONSOLE: 1 non-blocking pre-existing warning (transform-origin vs transformOrigin, present since iteration_1). No red screens, no 5xx.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/analytics/summary", "issue": "Field 'suggestion' removed vs iteration_1 schema; iteration_1 backend_test.py::TestAnalytics::test_summary still asserts its presence. Not a bug in Momentum spec — stale test."},
+      {"endpoint": "GET /api/analytics/badges", "issue": "Badge count grew from 8→9 (added streak_100). iteration_1 test asserts len==8 → outdated. Not a bug."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web (Reanimated)", "issue": "Console warning 'Invalid DOM property transform-origin. Did you mean transformOrigin?' — non-blocking, pre-existing since iteration_1, likely from a Reanimated shared style. No functional impact."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_momentum.py",
+    "/app/test_reports/pytest/momentum_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: Update stale iteration_1/2 test expectations in /app/backend/tests/backend_test.py::TestAnalytics::test_summary (drop 'suggestion' key assertion) and ::test_badges_list (change len==8 to len==9) to reflect Momentum's intentional schema changes — otherwise legacy pytest run shows 4 spurious failures.",
+    "OPTIONAL: Investigate the transform-origin vs transformOrigin console warning (likely from a Reanimated `transform: [{scale: ...}]` or gradient that sets transformOrigin on the web renderer). Non-blocking cosmetic."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 940+ lines — consider splitting into routers (auth, habits, tasks, groups, activity, analytics, fitness, recap) for maintainability.",
+    "Habit complete flow: streak update logic looks correct, including freeze-token consumption when there's a gap. Idempotency guaranteed by the unique index habit_completions(habit_id, date).",
+    "activity_feed query uses $or with an empty group_ids list — Mongo handles it fine (returns just user_id matches), but a comment would help future readers.",
+    "leaderboard 'group' branch does one users.find_one per member — could be batched with $in for larger groups.",
+    "notifications synthesises reaction/comment notes from own activity docs — no persistent dedup / read state; acceptable per MVP but note for later.",
+    "All API responses correctly exclude _id via projections or strip_id(). Good.",
+    "Frontend uses process.env.EXPO_PUBLIC_BACKEND_URL correctly (no hard-coded URLs observed in the flows tested)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_momentum.py (NEW — 12 pytest cases: root rebrand, demo-login regression, habit CRUD, complete/uncomplete + streak/xp/activity, heatmap, today, notifications, weekly recap, leaderboard global, groups+challenges+group-leaderboard, task regression, /auth/me, unauth-401)"
+  ],
+  "success_rate": {"backend": "100% (12/12 momentum-specific), 92% (49/53 full-suite; 4 outdated tests)", "frontend": "100% on tested flows (login, register, 5 tabs, habit modal, /recap, /notifications, profile tools)"},
+  "seed_data_creation": "Each test run creates one TEST_mom_<uuid>@example.com user + a habit and task, both prefixed TEST_ for cleanup; new-habit modal test on frontend created a habit under a fresh TEST_ui_ user which is disposable.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend Momentum feature-set is fully green via /app/backend/tests/test_momentum.py. If iteration_1 backend_test.py::TestAnalytics failures matter, update the two assertions to match the current schema (9 badges, no 'suggestion' key). Frontend flows all render on mobile viewport (390x844) — sign-up→home→all 5 tabs→habit modal→/recap→/notifications all pass. The transform-origin console warning is pre-existing since iteration_1 and non-blocking.",
+  "rca_of_issue": "N/A — no active bugs. The 4 failing legacy tests are due to intentional Momentum schema changes (added streak_100 badge, removed 'suggestion' field). Fix = update the stale test assertions or delete the outdated tests since /app/backend/tests/test_momentum.py already covers current behavior."
+}

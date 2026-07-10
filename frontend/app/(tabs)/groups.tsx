@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -11,6 +11,7 @@ export default function Groups() {
   const [scope, setScope] = useState<"mine" | "public">("mine");
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [gName, setGName] = useState("");
   const [gDesc, setGDesc] = useState("");
@@ -20,8 +21,8 @@ export default function Groups() {
     try {
       const g = await api.get(`/groups?scope=${scope}`);
       setGroups(g);
-    } catch (e) { console.log("groups err", e); }
-    finally { setLoading(false); }
+    } catch (e) { console.log(e); }
+    finally { setLoading(false); setRefreshing(false); }
   }, [scope]);
 
   useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
@@ -32,21 +33,17 @@ export default function Groups() {
     setGName(""); setGDesc(""); setGPublic(true); setShowNew(false);
     load();
   };
-
-  const join = async (id: string) => {
-    await api.post(`/groups/${id}/join`);
-    load();
-  };
+  const join = async (id: string) => { await api.post(`/groups/${id}/join`); load(); };
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]} testID="groups-screen">
       <View style={styles.header}>
-        <Pressable testID="groups-back" onPress={() => router.back()} style={styles.hBtn}>
-          <Ionicons name="chevron-back" size={22} color={theme.color.onSurface} />
-        </Pressable>
-        <Text style={styles.title}>GROUPS</Text>
-        <Pressable testID="groups-add" onPress={() => setShowNew(true)} style={styles.hBtn}>
-          <Ionicons name="add" size={22} color={theme.color.brand} />
+        <View>
+          <Text style={styles.title}>Groups</Text>
+          <Text style={styles.subtitle}>Collaborate. Challenge. Grow.</Text>
+        </View>
+        <Pressable testID="groups-add" onPress={() => setShowNew(true)} style={styles.fab}>
+          <Ionicons name="add" size={22} color="#fff" />
         </Pressable>
       </View>
 
@@ -66,15 +63,18 @@ export default function Groups() {
       {loading ? (
         <View style={styles.center}><ActivityIndicator color={theme.color.brand} size="large" /></View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 60 }}>
+        <ScrollView
+          contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 60 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.color.brand} />}
+        >
           {groups.length === 0 ? (
             <View style={styles.empty}>
-              <Ionicons name="people-outline" size={60} color={theme.color.onSurfaceTertiary} />
-              <Text style={styles.emptyTitle}>No groups</Text>
-              <Text style={styles.emptySub}>{scope === "mine" ? "Create or join a group to collaborate" : "No public groups yet"}</Text>
+              <View style={styles.emptyIcon}><Ionicons name="people-outline" size={44} color={theme.color.brand} /></View>
+              <Text style={styles.emptyTitle}>No groups {scope === "mine" ? "yet" : "found"}</Text>
+              <Text style={styles.emptySub}>{scope === "mine" ? "Create or discover public groups to collaborate" : "Come back later"}</Text>
               {scope === "mine" && (
                 <Pressable testID="groups-empty-create" onPress={() => setShowNew(true)} style={styles.emptyBtn}>
-                  <Text style={styles.emptyBtnTxt}>+ CREATE GROUP</Text>
+                  <Text style={styles.emptyBtnTxt}>+ Create Group</Text>
                 </Pressable>
               )}
             </View>
@@ -85,7 +85,7 @@ export default function Groups() {
               onPress={() => router.push(`/group/${g.group_id}`)}
               style={styles.gCard}
             >
-              <View style={styles.gIcon}><Ionicons name={g.is_public ? "globe" : "lock-closed"} size={18} color="#fff" /></View>
+              <View style={styles.gIcon}><Ionicons name={g.is_public ? "globe" : "lock-closed"} size={20} color="#fff" /></View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.gName}>{g.name}</Text>
                 {g.description ? <Text style={styles.gDesc} numberOfLines={1}>{g.description}</Text> : null}
@@ -126,11 +126,7 @@ export default function Groups() {
                 placeholderTextColor={theme.color.onSurfaceTertiary}
                 style={styles.input}
               />
-              <Pressable
-                testID="new-group-public"
-                onPress={() => setGPublic(!gPublic)}
-                style={styles.toggleRow}
-              >
+              <Pressable testID="new-group-public" onPress={() => setGPublic(!gPublic)} style={styles.toggleRow}>
                 <View style={[styles.toggleBox, gPublic && { backgroundColor: theme.color.brand, borderColor: theme.color.brand }]}>
                   {gPublic && <Ionicons name="checkmark" size={14} color="#fff" />}
                 </View>
@@ -150,32 +146,34 @@ export default function Groups() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.color.surface },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm, borderBottomWidth: 1, borderBottomColor: theme.color.border },
-  hBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: theme.radius.md },
-  title: { color: theme.color.onSurface, fontSize: 16, fontWeight: "900", letterSpacing: 1 },
-  chipsRow: { gap: 8, padding: theme.spacing.md, paddingRight: theme.spacing.lg },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.md, paddingBottom: theme.spacing.sm },
+  title: { color: theme.color.onSurface, fontSize: 26, fontWeight: "900" },
+  subtitle: { color: theme.color.onSurfaceTertiary, fontSize: 12, marginTop: 2 },
+  fab: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.color.brand, alignItems: "center", justifyContent: "center" },
+  chipsRow: { gap: 8, paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm, paddingRight: theme.spacing.xl },
   chip: { flexShrink: 0, height: 36, paddingHorizontal: 14, borderRadius: theme.radius.pill, backgroundColor: theme.color.surfaceSecondary, borderWidth: 1, borderColor: theme.color.border, justifyContent: "center" },
   chipActive: { backgroundColor: theme.color.brand, borderColor: theme.color.brand },
   chipTxt: { color: theme.color.onSurfaceTertiary, fontSize: 11, fontWeight: "800", letterSpacing: 0.7 },
   chipTxtActive: { color: "#fff" },
   empty: { alignItems: "center", paddingVertical: 60, gap: 8 },
-  emptyTitle: { color: theme.color.onSurface, fontSize: 18, fontWeight: "800" },
+  emptyIcon: { width: 84, height: 84, borderRadius: 42, backgroundColor: theme.color.brandTertiary, alignItems: "center", justifyContent: "center" },
+  emptyTitle: { color: theme.color.onSurface, fontSize: 17, fontWeight: "800", marginTop: 6 },
   emptySub: { color: theme.color.onSurfaceTertiary, fontSize: 13, textAlign: "center" },
-  emptyBtn: { marginTop: theme.spacing.md, backgroundColor: theme.color.brand, paddingHorizontal: 20, paddingVertical: 12, borderRadius: theme.radius.md },
-  emptyBtnTxt: { color: "#fff", fontWeight: "800", letterSpacing: 1 },
-  gCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.md, marginBottom: 10, borderWidth: 1, borderColor: theme.color.border },
-  gIcon: { width: 44, height: 44, borderRadius: theme.radius.md, backgroundColor: theme.color.brand, alignItems: "center", justifyContent: "center" },
+  emptyBtn: { marginTop: 12, backgroundColor: theme.color.brand, paddingHorizontal: 20, paddingVertical: 12, borderRadius: theme.radius.pill },
+  emptyBtnTxt: { color: "#fff", fontWeight: "800", letterSpacing: 0.5 },
+  gCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: theme.color.surfaceSecondary, padding: theme.spacing.md, borderRadius: theme.radius.lg, marginBottom: 10, borderWidth: 1, borderColor: theme.color.border },
+  gIcon: { width: 48, height: 48, borderRadius: theme.radius.md, backgroundColor: theme.color.brand, alignItems: "center", justifyContent: "center" },
   gName: { color: theme.color.onSurface, fontSize: 15, fontWeight: "800" },
   gDesc: { color: theme.color.onSurfaceTertiary, fontSize: 12, marginTop: 2 },
   gMeta: { flexDirection: "row", gap: 12, marginTop: 6 },
   gMetaTxt: { color: theme.color.onSurfaceTertiary, fontSize: 11 },
   gTag: { fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
-  joinBtn: { backgroundColor: theme.color.brand, paddingHorizontal: 14, paddingVertical: 8, borderRadius: theme.radius.md },
+  joinBtn: { backgroundColor: theme.color.brand, paddingHorizontal: 14, paddingVertical: 8, borderRadius: theme.radius.pill },
   joinTxt: { color: "#fff", fontWeight: "800", fontSize: 11, letterSpacing: 0.5 },
-  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
+  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" },
   modalCard: { backgroundColor: theme.color.surfaceSecondary, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: theme.spacing.lg },
   modalHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: theme.spacing.md },
-  modalTitle: { color: theme.color.onSurface, fontSize: 16, fontWeight: "900", letterSpacing: 1 },
+  modalTitle: { color: theme.color.onSurface, fontSize: 14, fontWeight: "900", letterSpacing: 1 },
   input: { backgroundColor: theme.color.surfaceTertiary, color: theme.color.onSurface, padding: 14, borderRadius: theme.radius.md, marginBottom: 10, borderWidth: 1, borderColor: theme.color.border },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
   toggleBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: theme.color.borderStrong, alignItems: "center", justifyContent: "center" },

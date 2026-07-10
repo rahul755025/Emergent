@@ -29,11 +29,14 @@ type AuthCtx = {
 
 const Ctx = createContext<AuthCtx | null>(null);
 
+// Module-scoped so it survives AuthProvider remounts (React StrictMode / route remounts).
+const processedSessionIds = new Set<string>();
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   // Guard against React StrictMode double-invocation processing the same session_id twice.
-  const processedSids = useRef<Set<string>>(new Set());
+  const processedSids = useRef<Set<string>>(processedSessionIds);
 
   const persistToken = async (token: string) => {
     await storage.secureSet(AUTH_TOKEN_KEY, token);

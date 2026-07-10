@@ -49,8 +49,8 @@ export default function Login() {
             <View style={styles.logo}>
               <Ionicons name="flash" size={32} color={theme.color.brand} />
             </View>
-            <Text style={styles.brandTitle}>TASKFIT</Text>
-            <Text style={styles.brandSub}>Productivity × Fitness Command Center</Text>
+            <Text style={styles.brandTitle}>MOMENTUM</Text>
+            <Text style={styles.brandSub}>Build habits. Beat streaks. Rise together.</Text>
           </View>
 
           <View style={styles.card}>

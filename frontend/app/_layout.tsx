@@ -23,7 +23,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (!user && !inAuth) {
       router.replace("/login");
     } else if (user && inAuth) {
-      router.replace("/(tabs)/dashboard");
+      router.replace("/(tabs)/home");
     }
   }, [user, loading, segments, router]);
 
