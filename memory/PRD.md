@@ -1,34 +1,46 @@
-# TaskFit — Product Requirements
+# Momentum — Product Requirements
 
-**Product**: TaskFit — Productivity × Fitness command-center mobile app (Expo React Native + FastAPI + MongoDB).
-**Theme**: Dark-first utility with Ember orange (#FF6B00) accent, data-forward dashboard.
+**Product**: Momentum — Premium habit-tracking + collaboration mobile app (Expo React Native + FastAPI + MongoDB).
+**Theme**: Dark-first premium with Ember-orange (#FF6B00) accent, soft gradient hero cards, rounded-2xl surfaces.
 
-## Core Features
-1. **Dual Auth**: Email/Password (JWT/bcrypt) + Emergent-managed Google OAuth
-2. **Tasks**: CRUD, subtasks, checklists, priority (low/medium/high/urgent), status (todo/in_progress/done), due date, recurring (daily/weekly/monthly), tags
-3. **Multiple Views**: List, Kanban board, Calendar month view with day drilldown, Timeline
-4. **Analytics**: KPIs, 7-day & 4-week completion bar charts, priority breakdown, improvement suggestions
-5. **Gamification**: XP, levels, streaks (based on daily completions), badges (8 unlockable badges)
-6. **Smart Prioritization**: `/api/tasks/smart/today` sorts by priority + due-date urgency
-7. **Groups**: Create private/public, join public groups, member list, group-scoped tasks
-8. **Comments**: On any task, threaded by user
-9. **Fitness**: Live pedometer (expo-sensors), manual step entry, kcal/distance/active-mins derived, 7-day history
+## Core Features (v1)
+1. **Dual Auth** — Email/Password (JWT/bcrypt) + Emergent-managed Google OAuth (with session_id URL handler + module-scoped dedup)
+2. **Habits** — CRUD with categories (8), custom icons (20+), custom colors (10), day-based streaks, best_streak, total_completions, freeze tokens (3 on signup), optimistic UI toggle, confetti burst + haptic on completion
+3. **28-Day Heatmap** — GitHub-style contribution grid on home
+4. **Activity Feed** — habit_complete + task_done posts, visible to friends in shared groups; emoji reactions (🔥👏💪❤️🎉) + comments
+5. **Groups** — public/private, join/leave, group-scoped tasks, challenges (target/current/contributors)
+6. **Leaderboard** — Global (top 50 by XP) + per-group (weekly completions). Podium top-3 view.
+7. **Weekly Recap** — Shareable gradient card with big habit_wins number, stat boxes, highlights
+8. **Notifications** — In-app: comments + reactions on your activity
+9. **Legacy tools kept** — Tasks (Kanban/Calendar/Timeline), Analytics, Fitness (pedometer). Accessible via Profile → Tools.
+10. **XP/Levels/Badges** — 100 XP per level, 9 unlockable badges
 
 ## Screens (Expo Router)
-- `/login` — Auth (email/password + Google)
-- `/(tabs)/dashboard` — Hero with rings, top 5 smart tasks, XP/streak, suggestion
-- `/(tabs)/tasks` — List/Kanban/Calendar/Timeline segmented, FAB new-task modal
-- `/(tabs)/analytics` — KPIs, charts, priority breakdown, badges grid
-- `/(tabs)/fitness` — Pedometer ring, 4 KPIs, sync button, manual entry, history bar
-- `/groups` — My groups + Discover public
-- `/group/[id]` — Members + group tasks
-- `/task/[id]` — Full detail: status control, subtasks, checklist, comments
+- `/login` — Momentum-branded email+Google auth
+- `/(tabs)/home` — Sticky nav + gradient hero + habits + activity + heatmap + top-3 leaderboard
+- `/(tabs)/habits` — Category filter chips + habit cards + new-habit modal
+- `/(tabs)/groups` — Mine/Discover + create/join
+- `/(tabs)/leaderboard` — Global/Group scope + podium + row list
+- `/(tabs)/profile` — Hero + stats + tools + badges + logout
+- `/notifications` — In-app notifications
+- `/recap` — Weekly recap shareable card
+- `/task/[id]`, `/group/[id]` — Detail screens (preserved from v0)
 
 ## Tech Stack
-- **Frontend**: Expo SDK 54, Expo Router, react-native-svg, expo-sensors (Pedometer), expo-secure-store
-- **Backend**: FastAPI, Motor (MongoDB), PyJWT, bcrypt, httpx (Emergent OAuth verify)
+- Backend: FastAPI + Motor, PyJWT, bcrypt, httpx (Emergent OAuth verify), upsert idempotency
+- Frontend: Expo SDK 54, expo-router, react-native-reanimated (confetti/scale/pulse), react-native-svg (rings/heatmap), expo-linear-gradient, expo-haptics, expo-sensors (Pedometer), expo-secure-store
 
-## Non-goals for MVP
-- File uploads/sharing (deferred to v2 — endpoints are placeholder-ready)
-- Downloadable PDF reports (deferred to v2)
-- Real-time notifications (deferred)
+## Design Language
+- Palette: obsidian `#0B0B0F` base, `#15151C` cards, ember `#FF6B00` accent + purple/pink/green/blue for category accents
+- Micro-animations: HabitCheck (scale + checkmark draw), StreakFlame (pulse on increment), Confetti (24 particles, physics), FadeInDown/FadeInUp per row
+- Rounded-2xl (`radius.lg = 20`, `radius.xl = 28`), 1px borders, no glass blur
+- Empty states use brand-tint icon circle + CTA button
+
+## Freeze Tokens
+Users start with 3 freeze tokens. When completing a habit after missing days, freezes automatically cover the gap (1 token = 1 missed day). Prevents streak loss.
+
+## Not in v1 (deferred)
+- Native push notifications (requires user's Firebase key + deployment)
+- File uploads in tasks
+- PDF report export
+- Dark/light mode toggle (currently dark only)
