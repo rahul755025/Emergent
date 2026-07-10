@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { Platform } from "react-native";
@@ -32,6 +32,8 @@ const Ctx = createContext<AuthCtx | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // Guard against React StrictMode double-invocation processing the same session_id twice.
+  const processedSids = useRef<Set<string>>(new Set());
 
   const persistToken = async (token: string) => {
     await storage.secureSet(AUTH_TOKEN_KEY, token);
@@ -57,6 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const processSessionId = useCallback(async (session_id: string) => {
+    if (processedSids.current.has(session_id)) return;
+    processedSids.current.add(session_id);
     const res = await api.post("/auth/google/session", { session_id });
     await persistToken(res.token);
     setUser(res.user);

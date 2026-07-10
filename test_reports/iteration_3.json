@@ -1,0 +1,44 @@
+{
+  "summary": "Verified iteration_3 hardenings for Google OAuth session flow. BACKEND (21/21 pytest pass): the /api/auth/google/session endpoint now UPSERTS on session_token (server.py:241-252). New hardening test file test_session_upsert_hardening.py directly exercises the upsert code path against the real MongoDB collection twice with the same session_token — no DuplicateKeyError raised, exactly ONE row persists. Confirmed the unique index on user_sessions.session_token still exists (so the upsert is the required fix). Also verified the endpoint returns 401 twice in a row for an invalid sid (no 500). Full email/password + tasks/analytics/badges/fitness/groups/smart-today regression from iteration_1/2 still green. FRONTEND: E2E email/password login (demo@taskfit.app / demo1234) → /dashboard works, no 5xx, no red screen. HOWEVER, the frontend useRef Set dedup guard in AuthContext (lines 36, 61-67) is NOT fully effective in the live preview: visiting /?session_id=<sid> results in THREE POST /api/auth/google/session calls with the exact same session_id (dedup expected 1). Because the backend upsert now handles this idempotently, the duplicate calls do not cause a 500 — the fix is safe. Root cause of the 3 calls is likely AuthProvider full remounts (not StrictMode double-invocation on the same instance), which resets the per-instance useRef Set on each mount. Recommend main agent hoist the dedup guard to a module-scoped Set or use secure storage flag to be truly cross-mount safe. Overall: bug fix + backend hardening confirmed working; frontend dedup partial.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Google OAuth session_id dedup on web mount",
+        "issue": "Visiting /?session_id=<sid> triggers POST /api/auth/google/session THREE times (expected 1). useRef Set guard in AuthContext.tsx:36,61-67 is instance-scoped; AuthProvider appears to remount, so each mount gets a fresh Set. Backend upsert now makes this safe (no 500), but it is wasteful. Recommend hoisting the dedup Set to module scope, e.g. `const processedSids = new Set<string>()` at file top (outside AuthProvider), or gate via storage flag.",
+        "affected_testIDs": []
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-web (react-native-web)", "issue": "Console error 'Invalid DOM property transform-origin. Did you mean transformOrigin?' — non-blocking, pre-existing (iteration_1)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_session_upsert_hardening.py",
+    "/app/backend/tests/test_google_session.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional / defense-in-depth) Move the processedSids Set from useRef inside AuthProvider to a module-scoped constant in /app/frontend/src/context/AuthContext.tsx so it survives full AuthProvider remounts. Current behavior: 3 POST /api/auth/google/session calls fire for a single session_id in URL. Not a blocker because backend upsert (server.py:241-252) is idempotent."
+  ],
+  "critical_code_review_comments": [
+    "Backend upsert on user_sessions is implemented correctly with $set on the identity fields + $setOnInsert on created_at — preserves original created_at while refreshing expires_at. Good.",
+    "unique index on user_sessions.session_token remains (server.py:654). Combined with upsert, this is the correct pattern.",
+    "AuthContext useRef Set dedup is a per-instance guard; if the AuthProvider ever remounts (e.g., during Expo Router navigation, Fast Refresh, or splash-screen font-load reflow), the Set resets and the dedup breaks. A module-scoped Set (or WeakRef using storage) would fully solve it.",
+    "Backend endpoint still returns 401 with detail 'Invalid session' on repeated invalid sid calls — no 500 leakage. Good."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_session_upsert_hardening.py (NEW — 7 tests: unique-index existence, upsert-twice idempotency, insert+upsert idempotency, invalid-sid twice = 401 twice, plus 3 regression smoke tests)"
+  ],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "partial — E2E green but dedup guard only partially effective (3 dup calls, no functional impact due to backend upsert)"},
+  "seed_data_creation": "None (test rows for user_sessions created and deleted inside test_upsert_same_session_token_twice_no_error and test_insert_then_upsert_is_idempotent).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend hardening (upsert on user_sessions.session_token) is confirmed idempotent via direct DB-level test — this is the fix that actually prevents the StrictMode-double-invocation 500. Frontend useRef dedup fires 3 duplicate calls but backend absorbs them gracefully. If main agent hoists the Set to module scope, a quick re-test via `curl` + Playwright network capture will confirm 1 call.",
+  "rca_of_issue": "Prior iteration_2 flagged that AuthContext could fire POST /api/auth/google/session twice under React 18 StrictMode double-invocation, which would trip the unique index on user_sessions.session_token and 500. Iteration_3 applied two hardenings: (1) frontend useRef Set dedup guard, (2) backend upsert on session_token. Testing confirms hardening (2) fully works — direct DB simulation of the endpoint's update_one($set/$setOnInsert, upsert=True) code path executed twice on the same session_token yields no DuplicateKeyError and exactly one row. Testing shows hardening (1) is only partially effective — the useRef is instance-scoped and the AuthProvider appears to remount on the current preview build, so 3 duplicate network calls are observed instead of 1. Because backend (2) is idempotent, the observed behavior is functionally safe (no 500s, user is not punted back to login on a valid session_id — the first call's response wins)."
+}

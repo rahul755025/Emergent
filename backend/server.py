@@ -238,12 +238,18 @@ async def google_session(inp: GoogleSessionInput):
         })
 
     session_token = data.get("session_token")
-    await db.user_sessions.insert_one({
-        "session_token": session_token,
-        "user_id": user_id,
-        "expires_at": now_utc() + timedelta(days=7),
-        "created_at": now_utc(),
-    })
+    await db.user_sessions.update_one(
+        {"session_token": session_token},
+        {
+            "$set": {
+                "session_token": session_token,
+                "user_id": user_id,
+                "expires_at": now_utc() + timedelta(days=7),
+            },
+            "$setOnInsert": {"created_at": now_utc()},
+        },
+        upsert=True,
+    )
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return {"token": session_token, "user": user}
 
